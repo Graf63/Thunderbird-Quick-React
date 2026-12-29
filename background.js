@@ -10,15 +10,29 @@ messenger.runtime.onMessage.addListener((request) => {
       if (!message) return;
 
       const account = await messenger.accounts.get(message.folder.accountId);
-      const { name, email, id: identityId } = account?.identities?.[0] ?? {};
+      const identities = account?.identities ?? [];
+      const addressees = [...message.recipients, ...message.ccList];
+      const matches = addressees.map(recipient => {
+        const mailbox = recipient.toLowerCase();
+        return identities.find(({ email }) => {
+          const address = email.toLowerCase();
+          return address && (mailbox === address || mailbox.endsWith(` <${address}>`));
+        });
+      });
+      const { name, email, id: identityId, composeHtml } = matches.find(Boolean) ?? identities[0] ?? {};
 
       // Détermine dynamiquement le type de réponse
       const replyType = request.replyAll ? "replyToAll" : "replyToSender";
 
+      const composeOptions = identityId ? { identityId } : {};
+      if (composeHtml === false) {
+        composeOptions.isPlainText = false;
+        composeOptions.deliveryFormat = "plaintext";
+      }
       const composeTab = await messenger.compose.beginReply(
         message.id,
         replyType,
-        identityId ? { identityId } : {}
+        composeOptions
       );
 
       const { body } = await messenger.compose.getComposeDetails(composeTab.id);
